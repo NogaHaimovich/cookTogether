@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Cook Together",
+    "slug": "cook-together",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#2a1f14"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.cooktogether.app",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": ["whatsapp"]
+      }
+    },
+    "android": {
+      "package": "com.cooktogether.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

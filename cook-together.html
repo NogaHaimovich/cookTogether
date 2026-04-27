@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cook Together</title>
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+<script type="text/babel" src="ios-frame.jsx"></script>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1410;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'DM Sans', sans-serif;
+  }
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: radial-gradient(ellipse at 30% 20%, oklch(0.22 0.04 40) 0%, #1a1410 60%);
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+
+const { useState, useEffect, useRef } = React;
+
+/* ── PALETTE ── */
+const C = {
+  cream:    '#faf6f0',
+  warmWhite:'#f5ede0',
+  parchment:'#ede3d3',
+  terra:    'oklch(0.62 0.14 44)',
+  terraDeep:'oklch(0.52 0.14 44)',
+  espresso: '#2a1f14',
+  brown:    '#5c3d2e',
+  muted:    '#a08878',
+  green:    'oklch(0.56 0.12 155)',
+  border:   'rgba(90,60,40,0.13)',
+  card:     'rgba(255,248,240,0.97)',
+  wa:       '#25D366',
+};
+
+/* ── PERSISTENCE ── */
+const STORAGE_KEY = 'cookTogether.v1';
+const loadState = () => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) { return null; }
+};
+const saveState = (state) => {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+};
+
+/* ── SAMPLE DATA (used only on first load) ── */
+const INITIAL_BOOKS = [
+  {
+    id: 1, name: "Family Classics", emoji: "🏡",
+    color: "oklch(0.88 0.06 44)",
+    members: ["Sarah", "Mom", "Jake"],
+    recipes: [
+      { id: 1, title: "Grandma's Shakshuka", time: "25 min", servings: 4, tags: ["breakfast","easy"], author: "Mom",
+        ingredients: ["6 eggs","2 cans crushed tomatoes","1 red pepper","1 onion","3 garlic cloves","2 tsp cumin","1 tsp paprika","chili flakes","feta cheese","fresh parsley","olive oil","salt & pepper"],
+        steps: ["Heat olive oil in a large skillet over medium heat. Saute the diced onion and pepper for 5 minutes until soft.","Add garlic and spices, cook for 1 minute until fragrant.","Pour in the tomatoes, season, and simmer for 10 minutes until thickened.","Make 6 wells in the sauce and crack an egg into each. Cover and cook 5–8 min until whites are set.","Crumble feta on top, scatter parsley, and serve with crusty bread."] },
+      { id: 2, title: "Slow-Roast Lamb Shoulder", time: "4 hrs", servings: 6, tags: ["dinner","weekend"], author: "Sarah",
+        ingredients: ["2kg lamb shoulder","8 garlic cloves","2 sprigs rosemary","1 lemon","olive oil","white wine 200ml","salt & pepper"],
+        steps: ["Score the lamb and stud with slivers of garlic and rosemary.","Rub all over with olive oil, lemon zest, salt and pepper.","Place in a roasting tin, pour wine around it, cover tightly with foil.","Roast at 160°C for 3.5 hours, then uncover for 30 min to colour.","Rest 20 minutes before pulling apart with forks."] },
+    ]
+  },
+  {
+    id: 2, name: "Weeknight Dinners", emoji: "🌿",
+    color: "oklch(0.88 0.06 145)",
+    members: ["You", "Tom"],
+    recipes: [
+      { id: 3, title: "Lemon Butter Pasta", time: "20 min", servings: 2, tags: ["pasta","quick"], author: "You",
+        ingredients: ["200g spaghetti","60g butter","1 lemon (zest + juice)","50g parmesan","2 garlic cloves","black pepper","parsley"],
+        steps: ["Cook pasta in salted water until al dente, reserve 1 cup pasta water.","Melt butter in a large pan, add garlic and cook 1 min.","Add lemon zest and juice, a splash of pasta water.","Toss in drained pasta, add parmesan and toss vigorously.","Season generously with black pepper and serve."] },
+    ]
+  },
+  {
+    id: 3, name: "Baking Club", emoji: "🍞",
+    color: "oklch(0.88 0.08 80)",
+    members: ["You", "Lisa", "Noa", "Dana"],
+    recipes: []
+  },
+];
+
+/* ── REAL WHATSAPP DEEP LINK ── */
+function openWhatsApp(text, phone) {
+  const cleaned = (phone || '').replace(/\D/g, '');
+  const base = cleaned ? `https://wa.me/${cleaned}` : 'https://wa.me/';
+  const url = `${base}?text=${encodeURIComponent(text)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function buildShareMessage(book) {
+  const recipes = book.recipes.length
+    ? book.recipes.slice(0, 5).map(r => `• ${r.title} (${r.time})`).join('\n')
+    : '(no recipes yet — add yours!)';
+  const more = book.recipes.length > 5 ? `\n…and ${book.recipes.length - 5} more` : '';
+  return `🍳 *${book.name}* — a Cook Together cookbook\n\n${recipes}${more}\n\nJoin me and add your own recipes! 👨‍🍳`;
+}
+
+/* ── TRANSITIONS ── */
+const slideIn = { animation: 'slideInRight 0.32s cubic-bezier(0.22,1,0.36,1) both' };
+
+/* ════════════════════════════════════════
+   SCREEN: LOGIN
+════════════════════════════════════════ */
+function LoginScreen({ onLogin, onGoSignup }) {
+  const [email, setEmail] = useState('');
+  const [pass, setPass] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = () => {
+    setLoading(true);
+    setTimeout(() => { setLoading(false); onLogin(); }, 700);
+  };
+
+  return (
+    <div style={{ flex:1, display:'flex', flexDirection:'column', background: C.cream, minHeight:'100%' }}>
+      <div style={{ background: C.espresso, padding:'52px 28px 36px', textAlign:'center', position:'relative', overflow:'hidden' }}>
+        <div style={{ position:'absolute', top:-40, right:-40, width:160, height:160, borderRadius:'50%', background:'rgba(200,120,60,0.12)' }}></div>
+        <div style={{ position:'absolute', bottom:-20, left:-20, width:100, height:100, borderRadius:'50%', background:'rgba(200,120,60,0.08)' }}></div>
+        <div style={{ fontSize:52, marginBottom:10 }}>🍳</div>
+        <div style={{ fontFamily:"'Playfair Display', serif", color: C.cream, fontSize:30, fontWeight:700, letterSpacing:'-0.5px' }}>Cook Together</div>
+        <div style={{ color: C.muted, fontSize:13, marginTop:6, letterSpacing:'0.3px' }}>Share recipes. Build memories.</div>
+      </div>
+
+      <div style={{ flex:1, padding:'32px 24px 24px' }}>
+        <div style={{ marginBottom:16 }}>
+          <label style={labelStyle}>Email</label>
+          <input style={inputStyle} type="email" placeholder="you@example.com"
+            value={email} onChange={e=>setEmail(e.target.value)} />
+        </div>
+        <div style={{ marginBottom:28 }}>
+          <label style={labelStyle}>Password</label>
+          <input style={inputStyle} type="password" placeholder="••••••••"
+            value={pass} onChange={e=>setPass(e.target.value)} />
+          <div style={{ textAlign:'right', marginTop:6 }}>
+            <span style={{ fontSize:12, color: C.terra, fontWeight:500 }}>Forgot password?</span>
+          </div>
+        </div>
+
+        <button style={{ ...btnPrimary, opacity: loading ? 0.7 : 1 }} onClick={handleLogin}>
+          {loading ? '...' : 'Sign In'}
+        </button>
+
+        <div style={{ textAlign:'center', marginTop:20, fontSize:13, color: C.muted }}>
+          Don't have an account?{' '}
+          <span style={{ color: C.terra, fontWeight:600, cursor:'pointer' }} onClick={onGoSignup}>Sign up</span>
+        </div>
+
+        <div style={{ display:'flex', alignItems:'center', gap:10, margin:'24px 0' }}>
+          <div style={{ flex:1, height:1, background: C.border }}></div>
+          <span style={{ fontSize:11, color: C.muted, letterSpacing:'0.5px' }}>OR</span>
+          <div style={{ flex:1, height:1, background: C.border }}></div>
+        </div>
+
+        <button style={btnOutline}>
+          <span style={{ fontSize:16 }}>📱</span> Continue with Apple
+        </button>
+        <button style={{ ...btnOutline, marginTop:10 }}>
+          <span style={{ fontSize:16 }}>🔵</span> Continue with Google
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   SCREEN: SIGNUP
+════════════════════════════════════════ */
+function SignupScreen({ onSignup, onBack }) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [pass, setPass] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSignup = () => {
+    setLoading(true);
+    setTimeout(() => { setLoading(false); onSignup(); }, 700);
+  };
+
+  return (
+    <div style={{ flex:1, display:'flex', flexDirection:'column', background: C.cream }} >
+      <div style={{ padding:'56px 24px 20px', display:'flex', alignItems:'center', gap:12 }}>
+        <button style={{ ...backBtn, color: C.espresso }} onClick={onBack}>‹</button>
+        <div>
+          <div style={{ fontFamily:"'Playfair Display',serif", fontSize:24, fontWeight:700, color: C.espresso }}>Create account</div>
+          <div style={{ fontSize:13, color: C.muted, marginTop:2 }}>Join your friends in the kitchen</div>
+        </div>
+      </div>
+
+      <div style={{ flex:1, padding:'8px 24px 32px' }}>
+        {[
+          { label:'Your name', val:name, set:setName, placeholder:'Sarah' },
+          { label:'Email', val:email, set:setEmail, placeholder:'you@example.com', type:'email' },
+          { label:'Password', val:pass, set:setPass, placeholder:'••••••••', type:'password' },
+        ].map(f => (
+          <div key={f.label} style={{ marginBottom:16 }}>
+            <label style={labelStyle}>{f.label}</label>
+            <input style={inputStyle} type={f.type||'text'} placeholder={f.placeholder}
+              value={f.val} onChange={e=>f.set(e.target.value)} />
+          </div>
+        ))}
+
+        <div style={{ background: 'oklch(0.95 0.04 145 / 0.4)', borderRadius:12, padding:'12px 14px', marginBottom:24, display:'flex', gap:10, alignItems:'flex-start' }}>
+          <span style={{ fontSize:16 }}>🌿</span>
+          <div style={{ fontSize:12, color:'#3d6b4f', lineHeight:1.5 }}>
+            Your recipes are private until you share a cookbook with someone.
+          </div>
+        </div>
+
+        <button style={{ ...btnPrimary, opacity: loading ? 0.7 : 1 }} onClick={handleSignup}>
+          {loading ? '...' : 'Create Account'}
+        </button>
+
+        <div style={{ textAlign:'center', marginTop:20, fontSize:11, color: C.muted, lineHeight:1.6 }}>
+          By signing up you agree to our{' '}
+          <span style={{ color: C.terra }}>Terms</span> and{' '}
+          <span style={{ color: C.terra }}>Privacy Policy</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   SCREEN: DASHBOARD
+════════════════════════════════════════ */
+function DashboardScreen({ books, savedIds, onOpenBook, onNewBook, onAddRecipe, onOpenSaved }) {
+  const recentRecipes = books.flatMap(b => b.recipes.map(r => ({ ...r, bookName: b.name, bookEmoji: b.emoji, bookId: b.id })))
+    .slice(-4).reverse();
+
+  return (
+    <div style={{ flex:1, display:'flex', flexDirection:'column', background:'#f7f1e8', overflowY:'auto' }}>
+      <div style={{ background: C.espresso, padding:'52px 22px 22px' }}>
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
+          <div>
+            <div style={{ fontSize:12, color: C.muted, letterSpacing:'0.5px', marginBottom:4 }}>WELCOME BACK</div>
+            <div style={{ fontFamily:"'Playfair Display',serif", color: C.cream, fontSize:26, fontWeight:700 }}>Sarah 👋</div>
+          </div>
+          <div onClick={onOpenSaved} title="Saved recipes"
+            style={{ width:40, height:40, borderRadius:'50%', background:'oklch(0.62 0.14 44)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:18, cursor:'pointer', position:'relative' }}>
+            ❤️
+            {savedIds.length > 0 && (
+              <div style={{ position:'absolute', top:-4, right:-4, background: C.cream, color: C.espresso, fontSize:10, fontWeight:700, borderRadius:10, padding:'1px 6px', minWidth:18, textAlign:'center' }}>{savedIds.length}</div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ padding:'18px 20px 0' }}>
+        <button style={{ width:'100%', background: C.terra, color:'white', border:'none', borderRadius:14, padding:'14px 20px', display:'flex', alignItems:'center', gap:12, cursor:'pointer', boxShadow:'0 4px 20px oklch(0.62 0.14 44 / 0.3)' }}
+          onClick={onAddRecipe}>
+          <span style={{ fontSize:22 }}>+</span>
+          <div style={{ textAlign:'left' }}>
+            <div style={{ fontSize:15, fontWeight:600 }}>Add a Recipe</div>
+            <div style={{ fontSize:11, opacity:0.8, marginTop:1 }}>Paste from anywhere</div>
+          </div>
+        </button>
+      </div>
+
+      <div style={{ padding:'22px 20px 0' }}>
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>
+          <div style={{ fontFamily:"'Playfair Display',serif", fontSize:18, fontWeight:700, color: C.espresso }}>My Cookbooks</div>
+          <span style={{ fontSize:12, color: C.terra, fontWeight:600, cursor:'pointer' }} onClick={onNewBook}>+ New</span>
+        </div>
+        <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
+          {books.map(book => (
+            <BookCard key={book.id} book={book} onClick={() => onOpenBook(book)} />
+          ))}
+        </div>
+      </div>
+
+      {recentRecipes.length > 0 && (
+        <div style={{ padding:'22px 20px 32px' }}>
+          <div style={{ fontFamily:"'Playfair Display',serif", fontSize:18, fontWeight:700, color: C.espresso, marginBottom:14 }}>Recently Added</div>
+          <div style={{ display:'flex', gap:10, overflowX:'auto', paddingBottom:4 }}>
+            {recentRecipes.map(r => (
+              <div key={r.id} style={{ minWidth:140, background: C.card, borderRadius:14, padding:'14px 12px', border:`1px solid ${C.border}`, flexShrink:0 }}>
+                <div style={{ fontSize:24, marginBottom:8 }}>🍽️</div>
+                <div style={{ fontSize:13, fontWeight:600, color: C.espresso, lineHeight:1.3, marginBottom:4 }}>{r.title}</div>
+                <div style={{ fontSize:11, color: C.muted }}>{r.bookEmoji} {r.bookName}</div>
+                <div style={{ fontSize:11, color: C.muted, marginTop:2 }}>⏱ {r.time}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BookCard({ book, onClick }) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <div onClick={onClick}
+      onPointerDown={() => setPressed(true)}
+      onPointerUp={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
+      style={{ background: C.card, borderRadius:16, padding:'16px', border:`1px solid ${C.border}`,
+        display:'flex', alignItems:'center', gap:14, cursor:'pointer',
+        transform: pressed ? 'scale(0.98)' : 'scale(1)', transition:'transform 0.1s' }}>
+      <div style={{ width:52, height:52, borderRadius:14, background: book.color, display:'flex', alignItems:'center', justifyContent:'center', fontSize:26, flexShrink:0 }}>
+        {book.emoji}
+      </div>
+      <div style={{ flex:1 }}>
+        <div style={{ fontSize:15, fontWeight:600, color: C.espresso }}>{book.name}</div>
+        <div style={{ fontSize:12, color: C.muted, marginTop:3 }}>
+          {book.recipes.length} recipe{book.recipes.length !== 1 ? 's' : ''} · {book.members.length} member{book.members.length !== 1 ? 's' : ''}
+        </div>
+      </div>
+      <div style={{ color: C.muted, fontSize:18 }}>›</div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   SCREEN: SAVED RECIPES
+════════════════════════════════════════ */
+function SavedScreen({ books, savedIds, onBack, onOpenRecipe }) {
+  const items = books.flatMap(b => b.recipes.filter(r => savedIds.includes(r.id)).map(r => ({ recipe:r, book:b })));
+  return (
+    <div style={{ flex:1, display:'flex', flexDirection:'column', background:'#f7f1e8' }}>
+      <div style={{ background: C.espresso, padding:'52px 20px 24px' }}>
+        <button style={backBtn} onClick={onBack}>‹</button>
+        <div style={{ display:'flex', alignItems:'center', gap:14, marginTop:14 }}>
+          <div style={{ width:56, height:56, borderRadius:16, background:'oklch(0.62 0.14 44)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:28 }}>❤️</div>
+          <div>
+            <div style={{ fontFamily:"'Playfair Display',serif", color: C.cream, fontSize:22, fontWeight:700 }}>Saved Recipes</div>
+            <div style={{ fontSize:12, color: C.muted, marginTop:3 }}>{items.length} for later</div>
+          </div>
+        </div>
+      </div>
+      <div style={{ flex:1, padding:'20px 20px 32px', overflowY:'auto' }}>
+        {items.length === 0 ? (
+          <div style={{ textAlign:'center', padding:'40px 0', color: C.muted }}>
+            <div style={{ fontSize:40, marginBottom:12 }}>🤍</div>
+            <div style={{ fontSize:15, fontWeight:500, color: C.brown }}>Nothing saved yet</div>
+            <div style={{ fontSize:13, marginTop:6 }}>Tap the heart on any recipe to save it</div>
+          </div>
+        ) : (
+          <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
+            {items.map(({recipe, book}) => (
+              <RecipeCard key={recipe.id} recipe={recipe} onClick={() => onOpenRecipe(recipe, book)} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   SCREEN: BOOK DETAILS
+════════════════════════════════════════ */
+function BookDetailScreen({ book, onBack, onOpenRecipe, onAddToBook }) {
+  const [showShare, setShowShare] = useState(false);
+
+  const shareNow = () => {
+    openWhatsApp(buildShareMessage(book));
+  };
+
+  return (
+    <div style={{ flex:1, display:'flex', flexDirection:'column', background:'#f7f1e8' }} >
+      <div style={{ background: C.espresso, padding:'52px 20px 24px' }}>
+        <button style={backBtn} onClick={onBack}>‹</button>
+        <div style={{ display:'flex', alignItems:'center', gap:14, marginTop:14 }}>
+          <div style={{ width:56, height:56, borderRadius:16, background: book.color, display:'flex', alignItems:'center', justifyContent:'center', fontSize:30 }}>
+            {book.emoji}
+          </div>
+          <div>
+            <div style={{ fontFamily:"'Playfair Display',serif", color: C.cream, fontSize:22, fontWeight:700 }}>{book.name}</div>
+            <div style={{ fontSize:12, color: C.muted, marginTop:3 }}>
+              {book.recipes.length} recipe{book.recipes.length !== 1 ? 's' : ''}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ marginTop:16, display:'flex', alignItems:'center', gap:8 }}>
+          <div style={{ display:'flex' }}>
+            {book.members.slice(0,4).map((m,i) => (
+              <div key={m} style={{ width:28, height:28, borderRadius:'50%', background:`oklch(${0.55+i*0.07} 0.1 ${30+i*40})`,
+                border:'2px solid '+C.espresso, marginLeft: i ? -8 : 0,
+                display:'flex', alignItems:'center', justifyContent:'center',
+                fontSize:11, color:'white', fontWeight:600 }}>
+                {m[0]}
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize:12, color: C.muted }}>{book.members.join(', ')}</div>
+        </div>
+      </div>
+
+      <div style={{ padding:'16px 20px 0', display:'flex', gap:10 }}>
+        <button style={{ flex:1, ...btnSmall, background: C.wa, color:'white', border:'none' }}
+          onClick={shareNow}>
+          <span>💬</span> Share via WhatsApp
+        </button>
+        <button style={{ ...btnSmall, background: C.card, border:`1px solid ${C.border}`, color: C.espresso }}
+          onClick={() => setShowShare(true)}>
+          <span>···</span>
+        </button>
+        <button style={{ ...btnSmall, background: C.card, border:`1px solid ${C.border}`, color: C.espresso }}
+          onClick={onAddToBook}>
+          <span>+</span>
+        </button>
+      </div>
+
+      <div style={{ flex:1, padding:'20px 20px 32px', overflowY:'auto' }}>
+        {book.recipes.length === 0 ? (
+          <div style={{ textAlign:'center', padding:'40px 0', color: C.muted }}>
+            <div style={{ fontSize:40, marginBottom:12 }}>📖</div>
+            <div style={{ fontSize:15, fontWeight:500, color: C.brown }}>No recipes yet</div>
+            <div style={{ fontSize:13, marginTop:6 }}>Tap + above to paste your first one</div>
+          </div>
+        ) : (
+          <div style={{ display:'flex', flexDirection:'column', gap:12 }}>
+            {book.recipes.map(recipe => (
+              <RecipeCard key={recipe.id} recipe={recipe} onClick={() => onOpenRecipe(recipe, book)} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {showShare && <ShareSheet book={book} onClose={() => setShowShare(false)} />}
+    </div>
+  );
+}
+
+function RecipeCard({ recipe, onClick }) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <div onClick={onClick}
+      onPointerDown={() => setPressed(true)} onPointerUp={() => setPressed(false)} onPointerLeave={() => setPressed(false)}
+      style={{ background: C.card, borderRadius:16, overflow:'hidden', border:`1px solid ${C.border}`,
+        cursor:'pointer', transform: pressed ? 'scale(0.98)' : 'scale(1)', transition:'transform 0.1s' }}>
+      <div style={{ background:'oklch(0.88 0.04 44)', height:80, display:'flex', alignItems:'center', justifyContent:'center', fontSize:36 }}>🍽️</div>
+      <div style={{ padding:'14px' }}>
+        <div style={{ fontSize:15, fontWeight:600, color: C.espresso, marginBottom:6 }}>{recipe.title}</div>
+        <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
+          <Chip>⏱ {recipe.time}</Chip>
+          <Chip>👥 {recipe.servings}</Chip>
+          {recipe.tags.map(t => <Chip key={t}>{t}</Chip>)}
+        </div>
+        <div style={{ fontSize:11, color: C.muted, marginTop:8 }}>Added by {recipe.author}</div>
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   SCREEN: RECIPE DETAIL
+════════════════════════════════════════ */
+function RecipeScreen({ recipe, book, onBack, isSaved, onToggleSave }) {
+  const [tab, setTab] = useState('ingredients');
+
+  return (
+    <div style={{ flex:1, display:'flex', flexDirection:'column', background: C.cream }}>
+      <div style={{ background:'oklch(0.82 0.06 44)', padding:'52px 20px 24px', position:'relative' }}>
+        <button style={{ ...backBtn, color: C.espresso }} onClick={onBack}>‹</button>
+        <div style={{ fontSize:56, textAlign:'center', marginTop:8, marginBottom:8 }}>🍳</div>
+        <div style={{ fontFamily:"'Playfair Display',serif", fontSize:22, fontWeight:700, color: C.espresso, textAlign:'center', lineHeight:1.3 }}>{recipe.title}</div>
+        <div style={{ textAlign:'center', marginTop:8, fontSize:12, color: C.brown }}>
+          by {recipe.author} · {book.name}
+        </div>
+        <div style={{ display:'flex', justifyContent:'center', gap:16, marginTop:14 }}>
+          <Stat icon="⏱" label="Time" value={recipe.time} />
+          <div style={{ width:1, background:'rgba(0,0,0,0.1)' }}></div>
+          <Stat icon="👥" label="Serves" value={recipe.servings} />
+          <div style={{ width:1, background:'rgba(0,0,0,0.1)' }}></div>
+          <Stat icon="🏷️" label="Type" value={recipe.tags[0] || '—'} />
+        </div>
+      </div>
+
+      <div style={{ padding:'14px 20px 0', display:'flex', justifyContent:'flex-end' }}>
+        <button onClick={onToggleSave}
+          style={{ ...btnSmall, background: isSaved ? 'oklch(0.88 0.06 44)' : C.card, border:`1px solid ${C.border}`, color: C.espresso, fontWeight:600 }}>
+          {isSaved ? '❤️ Saved' : '🤍 Save for later'}
+        </button>
+      </div>
+
+      <div style={{ padding:'14px 20px 0', display:'flex', gap:6 }}>
+        {['ingredients','steps'].map(t => (
+          <button key={t} onClick={() => setTab(t)}
+            style={{ flex:1, padding:'10px', borderRadius:10, border:'none', cursor:'pointer', fontSize:13, fontWeight:600,
+              background: tab===t ? C.espresso : C.parchment, color: tab===t ? C.cream : C.muted, transition:'all 0.2s' }}>
+            {t.charAt(0).toUpperCase()+t.slice(1)}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ flex:1, padding:'18px 20px 32px', overflowY:'auto' }}>
+        {tab === 'ingredients' ? (
+          <div>
+            <div style={{ fontSize:12, color: C.muted, marginBottom:12, letterSpacing:'0.5px' }}>
+              {recipe.ingredients.length} INGREDIENTS
+            </div>
+            {recipe.ingredients.map((ing, i) => (
+              <div key={i} style={{ display:'flex', alignItems:'center', gap:12, padding:'11px 0', borderBottom: i < recipe.ingredients.length-1 ? `1px solid ${C.border}` : 'none' }}>
+                <div style={{ width:6, height:6, borderRadius:'50%', background: C.terra, flexShrink:0 }}></div>
+                <div style={{ fontSize:14, color: C.espresso }}>{ing}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div>
+            <div style={{ fontSize:12, color: C.muted, marginBottom:12, letterSpacing:'0.5px' }}>
+              {recipe.steps.length} STEPS
+            </div>
+            {recipe.steps.map((step, i) => (
+              <div key={i} style={{ display:'flex', gap:14, marginBottom:18 }}>
+                <div style={{ width:28, height:28, borderRadius:'50%', background: C.espresso, color: C.cream, display:'flex', alignItems:'center', justifyContent:'center', fontSize:13, fontWeight:700, flexShrink:0, marginTop:1 }}>
+                  {i+1}
+                </div>
+                <div style={{ fontSize:14, color: C.espresso, lineHeight:1.6, paddingTop:4 }}>{step}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   PARSE PASTED RECIPE TEXT
+════════════════════════════════════════ */
+function parseRecipe(text) {
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length === 0) return null;
+
+  const title = lines[0].replace(/^#+\s*/, '').replace(/\*+/g, '').trim();
+
+  let ingredients = [];
+  let steps = [];
+
+  // Try to find an "Ingredients" section and a "Steps/Instructions/Method" section
+  const lower = lines.map(l => l.toLowerCase());
+  const ingIdx = lower.findIndex(l => /^ingredient/i.test(l));
+  const stepIdx = lower.findIndex(l => /^(steps?|instructions?|method|directions?|preparation)\b/i.test(l));
+
+  if (ingIdx !== -1 && stepIdx !== -1 && stepIdx > ingIdx) {
+    ingredients = lines.slice(ingIdx + 1, stepIdx)
+      .filter(l => l.length > 0)
+      .map(l => l.replace(/^[-•*\d.)]+\s*/, '').trim())
+      .filter(Boolean);
+    steps = lines.slice(stepIdx + 1)
+      .map(l => l.replace(/^\d+[).\s]+/, '').trim())
+      .filter(Boolean);
+  } else {
+    // Fallback: short bullet-y lines = ingredients, long lines = steps
+    const body = lines.slice(1);
+    body.forEach(l => {
+      const cleaned = l.replace(/^[-•*]\s*/, '').replace(/^\d+[).\s]+/, '').trim();
+      if (cleaned.length < 80 && /^[-•*\d]/.test(l)) {
+        ingredients.push(cleaned);
+      } else if (cleaned.length > 30) {
+        steps.push(cleaned);
+      } else if (cleaned.length > 0) {
+        ingredients.push(cleaned);
+      }
+    });
+  }
+
+  if (ingredients.length === 0) ingredients = ['(see steps)'];
+  if (steps.length === 0) steps = lines.slice(1);
+
+  return { title: title || 'My Recipe', ingredients, steps };
+}
+
+/* ════════════════════════════════════════
+   MODAL: ADD RECIPE
+════════════════════════════════════════ */
+function AddRecipeModal({ books, onSave, onClose, defaultBookId }) {
+  const [step, setStep] = useState(1);
+  const [text, setText] = useState('');
+  const [selectedBook, setSelectedBook] = useState(defaultBookId ? books.find(b => b.id === defaultBookId) : null);
+  const [parsing, setParsing] = useState(false);
+  const [parsed, setParsed] = useState(null);
+
+  const handleParse = () => {
+    if (!text.trim()) return;
+    setParsing(true);
+    setTimeout(() => {
+      setParsed(parseRecipe(text));
+      setParsing(false);
+      setStep(2);
+    }, 600);
+  };
+
+  const handleSave = () => {
+    if (!selectedBook || !parsed) return;
+    onSave({
+      id: Date.now(),
+      title: parsed.title,
+      time: '30 min',
+      servings: 4,
+      tags: ['saved'],
+      author: 'You',
+      ingredients: parsed.ingredients,
+      steps: parsed.steps,
+    }, selectedBook);
+  };
+
+  return (
+    <div style={{ position:'absolute', inset:0, background:'rgba(0,0,0,0.5)', display:'flex', flexDirection:'column', justifyContent:'flex-end', zIndex:100, backdropFilter:'blur(4px)' }}>
+      <div style={{ background: C.cream, borderRadius:'20px 20px 0 0', maxHeight:'85%', display:'flex', flexDirection:'column' }}>
+        <div style={{ display:'flex', justifyContent:'center', padding:'12px 0 0' }}>
+          <div style={{ width:36, height:4, borderRadius:2, background: C.parchment }}></div>
+        </div>
+
+        <div style={{ padding:'14px 22px 8px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+          <div style={{ fontFamily:"'Playfair Display',serif", fontSize:20, fontWeight:700, color: C.espresso }}>
+            {step === 1 ? 'Add a Recipe' : 'Choose Cookbook'}
+          </div>
+          <button onClick={onClose} style={{ background:'none', border:'none', fontSize:22, color: C.muted, cursor:'pointer' }}>×</button>
+        </div>
+
+        {step === 1 && (
+          <div style={{ padding:'8px 22px 28px', flex:1, overflowY:'auto' }}>
+            <div style={{ fontSize:13, color: C.muted, marginBottom:12, lineHeight:1.5 }}>
+              Copy a recipe from anywhere — a website, message, or note — and paste it below.
+            </div>
+            <textarea
+              style={{ width:'100%', minHeight:180, background: C.warmWhite, border:`1.5px solid ${C.border}`, borderRadius:12, padding:'14px', fontSize:13, color: C.espresso, resize:'none', outline:'none', fontFamily:"'DM Sans', sans-serif", lineHeight:1.6 }}
+              placeholder={"Paste your recipe here...\n\nExample:\nChocolate Chip Cookies\n\nIngredients:\n- 2 cups flour\n- 1 cup butter\n...\n\nSteps:\n1. Preheat oven to 180°C\n..."}
+              value={text} onChange={e=>setText(e.target.value)}
+            />
+            <button style={{ ...btnPrimary, marginTop:14, opacity: text.trim() && !parsing ? 1 : 0.5 }}
+              onClick={handleParse} disabled={!text.trim() || parsing}>
+              {parsing ? 'Reading recipe...' : 'Continue →'}
+            </button>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div style={{ padding:'8px 22px 28px', flex:1, overflowY:'auto' }}>
+            <div style={{ background:'oklch(0.92 0.05 145 / 0.4)', borderRadius:12, padding:'12px 14px', marginBottom:18, display:'flex', gap:10, alignItems:'center' }}>
+              <span style={{ fontSize:18 }}>✅</span>
+              <div style={{ fontSize:13, color:'#3d6b4f', fontWeight:500 }}>Found: "{parsed?.title}"</div>
+            </div>
+            <div style={{ fontSize:13, color: C.muted, marginBottom:12 }}>Save to which cookbook?</div>
+            {books.map(b => (
+              <div key={b.id} onClick={() => setSelectedBook(b)}
+                style={{ display:'flex', alignItems:'center', gap:12, padding:'14px', borderRadius:14, marginBottom:8, border:`2px solid ${selectedBook?.id===b.id ? C.terra : C.border}`, background: selectedBook?.id===b.id ? 'oklch(0.96 0.04 44)' : C.card, cursor:'pointer', transition:'all 0.15s' }}>
+                <div style={{ width:40, height:40, borderRadius:12, background: b.color, display:'flex', alignItems:'center', justifyContent:'center', fontSize:20 }}>{b.emoji}</div>
+                <div style={{ flex:1 }}>
+                  <div style={{ fontSize:14, fontWeight:600, color: C.espresso }}>{b.name}</div>
+                  <div style={{ fontSize:11, color: C.muted }}>{b.recipes.length} recipes</div>
+                </div>
+                {selectedBook?.id===b.id && <span style={{ color: C.terra, fontSize:18 }}>✓</span>}
+              </div>
+            ))}
+            <button style={{ ...btnPrimary, marginTop:6, opacity: selectedBook ? 1 : 0.5 }}
+              onClick={handleSave} disabled={!selectedBook}>
+              Save Recipe
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   MODAL: NEW BOOK
+════════════════════════════════════════ */
+function NewBookModal({ onSave, onClose }) {
+  const [name, setName] = useState('');
+  const [emoji, setEmoji] = useState('📖');
+  const emojis = ['📖','🏡','🌿','🍞','🍜','🎂','🥗','🍣','🌮','🫕'];
+
+  return (
+    <div style={{ position:'absolute', inset:0, background:'rgba(0,0,0,0.5)', display:'flex', flexDirection:'column', justifyContent:'flex-end', zIndex:100, backdropFilter:'blur(4px)' }}>
+      <div style={{ background: C.cream, borderRadius:'20px 20px 0 0' }}>
+        <div style={{ display:'flex', justifyContent:'center', padding:'12px 0 0' }}>
+          <div style={{ width:36, height:4, borderRadius:2, background: C.parchment }}></div>
+        </div>
+        <div style={{ padding:'14px 22px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+          <div style={{ fontFamily:"'Playfair Display',serif", fontSize:20, fontWeight:700, color: C.espresso }}>New Cookbook</div>
+          <button onClick={onClose} style={{ background:'none', border:'none', fontSize:22, color: C.muted, cursor:'pointer' }}>×</button>
+        </div>
+        <div style={{ padding:'0 22px 32px' }}>
+          <div style={{ fontSize:13, color: C.muted, marginBottom:8 }}>Pick an icon</div>
+          <div style={{ display:'flex', gap:8, flexWrap:'wrap', marginBottom:18 }}>
+            {emojis.map(e => (
+              <div key={e} onClick={() => setEmoji(e)}
+                style={{ width:42, height:42, borderRadius:12, background: emoji===e ? 'oklch(0.88 0.06 44)' : C.parchment, display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, cursor:'pointer', border:`2px solid ${emoji===e ? C.terra : 'transparent'}`, transition:'all 0.15s' }}>
+                {e}
+              </div>
+            ))}
+          </div>
+          <label style={labelStyle}>Cookbook name</label>
+          <input style={inputStyle} placeholder="e.g. Summer BBQ" value={name} onChange={e=>setName(e.target.value)} />
+          <button style={{ ...btnPrimary, marginTop:18, opacity: name.trim() ? 1 : 0.5 }}
+            onClick={() => name.trim() && onSave({ id: Date.now(), name, emoji, color:'oklch(0.88 0.06 44)', members:['You'], recipes:[] })}
+            disabled={!name.trim()}>
+            Create Cookbook
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   SHARE SHEET (More options)
+════════════════════════════════════════ */
+function ShareSheet({ book, onClose }) {
+  const [phone, setPhone] = useState('');
+  const message = buildShareMessage(book);
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(message);
+      alert('Recipe summary copied — paste anywhere!');
+    } catch (e) {
+      alert('Couldn\'t copy automatically. Long-press to copy.');
+    }
+  };
+
+  return (
+    <div style={{ position:'absolute', inset:0, background:'rgba(0,0,0,0.5)', display:'flex', flexDirection:'column', justifyContent:'flex-end', zIndex:100, backdropFilter:'blur(4px)' }}>
+      <div style={{ background: C.cream, borderRadius:'20px 20px 0 0' }}>
+        <div style={{ display:'flex', justifyContent:'center', padding:'12px 0 0' }}>
+          <div style={{ width:36, height:4, borderRadius:2, background: C.parchment }}></div>
+        </div>
+        <div style={{ padding:'14px 22px', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
+          <div style={{ fontFamily:"'Playfair Display',serif", fontSize:20, fontWeight:700, color: C.espresso }}>Share Cookbook</div>
+          <button onClick={onClose} style={{ background:'none', border:'none', fontSize:22, color: C.muted, cursor:'pointer' }}>×</button>
+        </div>
+        <div style={{ padding:'0 22px 36px' }}>
+          <div style={{ display:'flex', gap:12, alignItems:'center', background:'oklch(0.96 0.03 44)', borderRadius:14, padding:'14px', marginBottom:20 }}>
+            <div style={{ width:44, height:44, borderRadius:12, background: book.color, display:'flex', alignItems:'center', justifyContent:'center', fontSize:22 }}>{book.emoji}</div>
+            <div>
+              <div style={{ fontSize:14, fontWeight:600, color: C.espresso }}>{book.name}</div>
+              <div style={{ fontSize:11, color: C.muted }}>{book.recipes.length} recipes</div>
+            </div>
+          </div>
+
+          <div style={{ display:'flex', gap:16, justifyContent:'center', marginBottom:24 }}>
+            <ShareOption icon="💬" label="WhatsApp" color="#25D366" onTap={() => { openWhatsApp(message); onClose(); }} />
+            <ShareOption icon="📋" label="Copy text" color="#6b7280" onTap={copyLink} />
+            <ShareOption icon="✉️" label="Email" color="#3b82f6" onTap={() => {
+              window.open(`mailto:?subject=${encodeURIComponent(book.name)}&body=${encodeURIComponent(message)}`);
+            }} />
+            <ShareOption icon="📱" label="SMS" color="#007AFF" onTap={() => {
+              window.open(`sms:?body=${encodeURIComponent(message)}`);
+            }} />
+          </div>
+
+          <div style={{ fontSize:12, color: C.muted, textAlign:'center', marginBottom:12 }}>Or send directly to a phone number</div>
+          <div style={{ display:'flex', gap:8 }}>
+            <input style={{ ...inputStyle, flex:1, marginBottom:0 }} placeholder="+1 555 000 0000" value={phone} onChange={e=>setPhone(e.target.value)} />
+            <button style={{ background: C.wa, border:'none', borderRadius:12, padding:'0 16px', color:'white', fontSize:13, fontWeight:600, cursor:'pointer', whiteSpace:'nowrap' }}
+              onClick={() => { if (phone) { openWhatsApp(message, phone); onClose(); } }}>
+              Send
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ShareOption({ icon, label, color, onTap }) {
+  return (
+    <div style={{ display:'flex', flexDirection:'column', alignItems:'center', gap:6, cursor:'pointer' }} onClick={onTap}>
+      <div style={{ width:52, height:52, borderRadius:'50%', background: color, display:'flex', alignItems:'center', justifyContent:'center', fontSize:22, boxShadow:`0 4px 12px ${color}44` }}>
+        {icon}
+      </div>
+      <div style={{ fontSize:11, color: C.muted }}>{label}</div>
+    </div>
+  );
+}
+
+/* ── SHARED ATOMS ── */
+const labelStyle = { display:'block', fontSize:12, fontWeight:600, color: C.brown, marginBottom:6, letterSpacing:'0.3px' };
+const inputStyle = { width:'100%', background: C.warmWhite, border:`1.5px solid ${C.border}`, borderRadius:12, padding:'13px 14px', fontSize:14, color: C.espresso, outline:'none', fontFamily:"'DM Sans',sans-serif" };
+const btnPrimary = { width:'100%', background: C.espresso, color: C.cream, border:'none', borderRadius:14, padding:'15px', fontSize:15, fontWeight:600, cursor:'pointer', letterSpacing:'0.2px' };
+const btnOutline = { width:'100%', background:'transparent', color: C.espresso, border:`1.5px solid ${C.border}`, borderRadius:14, padding:'14px', fontSize:14, fontWeight:500, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', gap:8 };
+const backBtn = { background:'none', border:'none', fontSize:28, color: C.cream, cursor:'pointer', padding:'0 4px', lineHeight:1 };
+const btnSmall = { padding:'10px 14px', borderRadius:12, fontSize:13, fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:6, whiteSpace:'nowrap' };
+
+function Chip({ children }) {
+  return <span style={{ background: C.parchment, color: C.brown, fontSize:11, padding:'3px 8px', borderRadius:6, display:'inline-block' }}>{children}</span>;
+}
+function Stat({ icon, label, value }) {
+  return (
+    <div style={{ textAlign:'center' }}>
+      <div style={{ fontSize:16 }}>{icon}</div>
+      <div style={{ fontSize:12, fontWeight:600, color: C.espresso, marginTop:2 }}>{value}</div>
+      <div style={{ fontSize:10, color: C.muted }}>{label}</div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════
+   ROOT APP
+════════════════════════════════════════ */
+function App() {
+  const [screen, setScreen] = useState('login');
+  const persisted = loadState();
+  const [books, setBooks] = useState(persisted?.books || INITIAL_BOOKS);
+  const [savedIds, setSavedIds] = useState(persisted?.savedIds || []);
+  const [activeBook, setActiveBook] = useState(null);
+  const [activeRecipe, setActiveRecipe] = useState(null);
+  const [showAddRecipe, setShowAddRecipe] = useState(false);
+  const [showNewBook, setShowNewBook] = useState(false);
+
+  // persist
+  useEffect(() => { saveState({ books, savedIds }); }, [books, savedIds]);
+
+  const addRecipe = (recipe, book) => {
+    setBooks(prev => prev.map(b => b.id === book.id ? { ...b, recipes: [...b.recipes, recipe] } : b));
+    setShowAddRecipe(false);
+    setActiveBook({ ...book, recipes: [...book.recipes, recipe] });
+    setScreen('bookDetail');
+  };
+
+  const addBook = (book) => {
+    setBooks(prev => [...prev, book]);
+    setShowNewBook(false);
+  };
+
+  const toggleSave = (recipeId) => {
+    setSavedIds(prev => prev.includes(recipeId) ? prev.filter(id => id !== recipeId) : [...prev, recipeId]);
+  };
+
+  const goBack = () => {
+    if (screen === 'recipe') { setScreen(activeBook ? 'bookDetail' : 'saved'); setActiveRecipe(null); }
+    else if (screen === 'bookDetail') { setScreen('dashboard'); setActiveBook(null); }
+    else if (screen === 'saved') { setScreen('dashboard'); }
+    else if (screen === 'signup') setScreen('login');
+  };
+
+  return (
+    <div style={{ display:'flex', alignItems:'center', justifyContent:'center', minHeight:'100vh', position:'relative' }}>
+      <style>{`
+        @keyframes slideInRight { from { transform: translateX(100%); opacity:0.5; } to { transform: translateX(0); opacity:1; } }
+        @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+        input:focus { border-color: oklch(0.62 0.14 44) !important; box-shadow: 0 0 0 3px oklch(0.62 0.14 44 / 0.15); }
+        textarea:focus { border-color: oklch(0.62 0.14 44) !important; outline: none; box-shadow: 0 0 0 3px oklch(0.62 0.14 44 / 0.15); }
+        ::-webkit-scrollbar { display: none; }
+      `}</style>
+
+      <IOSDevice>
+        <div style={{ display:'flex', flexDirection:'column', height:'100%', position:'relative', overflow:'hidden' }}>
+
+          {screen === 'login' && (
+            <div style={{ display:'flex', flexDirection:'column', height:'100%', ...slideIn }}>
+              <LoginScreen onLogin={() => setScreen('dashboard')} onGoSignup={() => setScreen('signup')} />
+            </div>
+          )}
+
+          {screen === 'signup' && (
+            <div style={{ display:'flex', flexDirection:'column', height:'100%', ...slideIn }}>
+              <SignupScreen onSignup={() => setScreen('dashboard')} onBack={goBack} />
+            </div>
+          )}
+
+          {screen === 'dashboard' && (
+            <div style={{ display:'flex', flexDirection:'column', height:'100%', ...slideIn, position:'relative' }}>
+              <DashboardScreen
+                books={books}
+                savedIds={savedIds}
+                onOpenBook={b => { setActiveBook(b); setScreen('bookDetail'); }}
+                onNewBook={() => setShowNewBook(true)}
+                onAddRecipe={() => setShowAddRecipe(true)}
+                onOpenSaved={() => setScreen('saved')}
+              />
+              {showAddRecipe && <AddRecipeModal books={books} onSave={addRecipe} onClose={() => setShowAddRecipe(false)} />}
+              {showNewBook && <NewBookModal onSave={addBook} onClose={() => setShowNewBook(false)} />}
+            </div>
+          )}
+
+          {screen === 'saved' && (
+            <div style={{ display:'flex', flexDirection:'column', height:'100%', ...slideIn }}>
+              <SavedScreen
+                books={books}
+                savedIds={savedIds}
+                onBack={goBack}
+                onOpenRecipe={(r, b) => { setActiveRecipe(r); setActiveBook(null); setScreen('recipe'); }}
+              />
+            </div>
+          )}
+
+          {screen === 'bookDetail' && activeBook && (
+            <div style={{ display:'flex', flexDirection:'column', height:'100%', ...slideIn, position:'relative' }}>
+              <BookDetailScreen
+                book={books.find(b=>b.id===activeBook.id) || activeBook}
+                onBack={goBack}
+                onOpenRecipe={(r, b) => { setActiveRecipe(r); setActiveBook(b); setScreen('recipe'); }}
+                onAddToBook={() => setShowAddRecipe(true)}
+              />
+              {showAddRecipe && <AddRecipeModal books={books} defaultBookId={activeBook.id} onSave={addRecipe} onClose={() => setShowAddRecipe(false)} />}
+            </div>
+          )}
+
+          {screen === 'recipe' && activeRecipe && (
+            <div style={{ display:'flex', flexDirection:'column', height:'100%', ...slideIn }}>
+              <RecipeScreen
+                recipe={activeRecipe}
+                book={activeBook || { name: 'Saved', emoji: '❤️' }}
+                onBack={goBack}
+                isSaved={savedIds.includes(activeRecipe.id)}
+                onToggleSave={() => toggleSave(activeRecipe.id)}
+              />
+            </div>
+          )}
+
+        </div>
+      </IOSDevice>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
